@@ -372,13 +372,19 @@ def ler_prf():
         return ler_google_noticias(BUSCA_PRF)
 
 
+def ler_governo_salvador_rms():
+    """O Governo publica muito: fica só com o que cita Salvador ou a Região Metropolitana."""
+    termos_rms = ler_lista("palavras_salvador_rms.txt")
+    return [n for n in ler_governo_bahia() if achar_termos(n["titulo"], termos_rms)]
+
+
 def ronda_orgaos(termos_bahia):
     """Releases de PF (só Bahia), PRF-BA, MPF-BA e Governo da Bahia."""
     fontes = []
     for nome, leitor in [("PF", lambda: ler_pf(termos_bahia)),
                          ("PRF", ler_prf),
                          ("MPF", lambda: ler_api_plone(MPF_BAHIA_API)),
-                         ("Governo da Bahia", ler_governo_bahia)]:
+                         ("Governo da Bahia", ler_governo_salvador_rms)]:
         try:
             fontes.append((nome, leitor()))
         except Exception as erro:

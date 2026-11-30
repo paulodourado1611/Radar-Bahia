@@ -1,7 +1,7 @@
 # 📡 Radar Bahia
 
 Robô que faz a ronda de pautas e manda um resumo no Telegram, **de hora em hora,
-das 14h às 20h** (horário da Bahia).
+das 14h às 20h, de segunda a sexta** (horário da Bahia).
 
 - **14h, Abertura do dia:** tudo o que saiu desde a ronda das 20h da véspera,
   com as **🎯 prioridades** no topo, mais o Diário Oficial do dia.
@@ -19,7 +19,7 @@ As prioridades levam em conta: exclusivas do Política Livre (⭐), nomes de
 | **Política Livre** | Tudo (⭐ = exclusivas do site). Seções Brasil/Mundo só se citarem a Bahia |
 | **A Tarde** e **Correio** | Política e Salvador sempre; Bahia e municípios só se o assunto for político. Economia fica de fora |
 | **O Globo** e **Folha** | Só o que cita a Bahia, cidades ou políticos baianos |
-| 🚨 **Releases oficiais** | **PF** (só unidade da Bahia), **PRF-BA**, **MPF-BA** e **Governo da Bahia** |
+| 🚨 **Releases oficiais** | **PF** (só unidade da Bahia), **PRF-BA**, **MPF-BA** e **Governo da Bahia** (só Salvador e Região Metropolitana, lista em `palavras_salvador_rms.txt`) |
 
 Regras para as notícias:
 - **Só notícia nova:** publicada desde a ronda anterior. O diário continua com a edição do dia.

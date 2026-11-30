@@ -4,9 +4,10 @@ name: Radar Bahia
 on:
   schedule:
     # Horários em UTC (Bahia = UTC-3). Ex.: "3 17" = 17h03 UTC = 14h03 na Bahia.
-    # Uma ronda por hora, das 14h às 20h (horário da Bahia).
+    # Uma ronda por hora, das 14h às 20h (horário da Bahia), de segunda a sexta.
     # A das 14h é a "Abertura do dia" (tudo desde a ronda das 20h da véspera).
-    - cron: "3 17-23 * * *"
+    # Para voltar a rodar no fim de semana, troque "1-5" por "*".
+    - cron: "3 17-23 * * 1-5"
   workflow_dispatch: # cria o botão "Run workflow" para rodar na hora
 
 permissions:

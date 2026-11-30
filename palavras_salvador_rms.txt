@@ -1,0 +1,58 @@
+# 📍 SALVADOR E REGIÃO METROPOLITANA
+# Releases do Governo da Bahia só entram se o TÍTULO citar algum destes nomes.
+# Uma expressão por linha. Maiúsculas e acentos não importam.
+
+# --- Salvador ---
+Salvador
+soteropolitano
+soteropolitana
+capital baiana
+Região Metropolitana
+RMS
+
+# --- Cidades da Região Metropolitana ---
+Lauro de Freitas
+Camaçari
+Simões Filho
+Candeias
+Dias d'Ávila
+Dias D'Ávila
+Madre de Deus
+São Francisco do Conde
+Vera Cruz
+Itaparica
+Ilha de Itaparica
+Mata de São João
+Pojuca
+São Sebastião do Passé
+
+# --- Bairros e lugares de Salvador que aparecem nos títulos ---
+# (Ficaram de fora nomes ambíguos: "Liberdade", "Barra", "Bonfim", "Comércio",
+#  "Uruguai"... porque também são palavras comuns, países ou cidades do interior.)
+Subúrbio
+Subúrbio Ferroviário
+Pelourinho
+Centro Histórico
+Ondina
+Rio Vermelho
+Itapuã
+Cajazeiras
+Paripe
+Pituba
+Brotas
+Cabula
+Sussuarana
+Calabar
+Lobato
+Avenida Paralela
+Orla
+Baía de Todos-os-Santos
+Ponte Salvador-Itaparica
+metrô
+VLT
+Ferry-boat
+ferry
+Aeroporto de Salvador
+Hospital Geral do Estado
+HGE
+Hospital Roberto Santos
