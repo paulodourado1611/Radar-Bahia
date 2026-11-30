@@ -76,6 +76,12 @@ MPF_BAHIA_API = ("https://www.mpf.mp.br/++api++/@search?path.query=/o-mpf/unidad
                  "&metadata_fields=effective&metadata_fields=description")
 GOVERNO_BAHIA = "https://www.ba.gov.br/comunicacao/noticias"
 
+# O gov.br às vezes recusa acessos vindos do GitHub. Nesse caso, PF e PRF
+# são buscadas pelo Google Notícias, que indexa os releases deles.
+GOOGLE_NOTICIAS = "https://news.google.com/rss/search?hl=pt-BR&gl=BR&ceid=BR:pt-419&q="
+BUSCA_PF = 'site:gov.br/pf "/BA" OR Bahia when:2d'
+BUSCA_PRF = "site:gov.br/prf bahia when:2d"
+
 # Rondas: cada uma traz o que foi publicado desde a ronda anterior.
 # Se a anterior foi há mais de HORAS_ABERTURA (ex.: a das 14h, depois da noite),
 # a ronda vira "Abertura do dia", com as prioridades no topo.
@@ -199,9 +205,9 @@ def salvar_vistos(vistos):
 # Notícias: leitura das fontes
 # ---------------------------------------------------------------------------
 
-def ler_feed(url):
+def ler_feed(url, tentativas=4):
     """Lê um feed RSS e devolve a lista de notícias."""
-    xml = baixar(url)
+    xml = baixar(url, tentativas)
     noticias = []
     for bloco in re.findall(r"<item\b[^>]*>(.*?)</item>", xml, re.S):
         def campo(nome):
@@ -337,18 +343,40 @@ def ler_governo_bahia():
     return noticias
 
 
+def ler_google_noticias(busca):
+    """Plano B para PF e PRF. Tira o nome do site do fim do título."""
+    noticias = ler_feed(GOOGLE_NOTICIAS + urllib.parse.quote(busca))
+    for n in noticias:
+        n["titulo"] = re.split(r"\s+[—-]\s+(?:Polícia Federal|Polícia Rodoviária Federal|GOV\.BR|Gov)",
+                               n["titulo"])[0].strip()
+        n["resumo"] = ""
+    return noticias
+
+
+def ler_pf(termos_bahia):
+    try:
+        pf = ler_feed(PF_RSS, tentativas=1)
+    except Exception as erro:
+        print(f"  PF direto falhou ({erro}); usando Google Notícias")
+        return ler_google_noticias(BUSCA_PF)
+    # A PF publica o Brasil todo: fica com o que é da unidade da Bahia ou cita a Bahia.
+    return [n for n in pf if "/BA" in n.get("autor", "").upper()
+            or achar_termos(n["titulo"] + " " + n["resumo"], termos_bahia + ["/BA", "(BA)"])]
+
+
+def ler_prf():
+    try:
+        return ler_api_plone(PRF_BAHIA_API)
+    except Exception as erro:
+        print(f"  PRF direto falhou ({erro}); usando Google Notícias")
+        return ler_google_noticias(BUSCA_PRF)
+
+
 def ronda_orgaos(termos_bahia):
     """Releases de PF (só Bahia), PRF-BA, MPF-BA e Governo da Bahia."""
     fontes = []
-    try:
-        pf = ler_feed(PF_RSS)
-        # A PF publica o Brasil todo: fica com o que é da unidade da Bahia ou cita a Bahia.
-        pf = [n for n in pf if "/BA" in n.get("autor", "").upper()
-              or achar_termos(n["titulo"] + " " + n["resumo"], termos_bahia + ["/BA", "(BA)"])]
-        fontes.append(("PF", pf))
-    except Exception as erro:
-        print(f"ERRO ao ler PF: {erro}")
-    for nome, leitor in [("PRF", lambda: ler_api_plone(PRF_BAHIA_API)),
+    for nome, leitor in [("PF", lambda: ler_pf(termos_bahia)),
+                         ("PRF", ler_prf),
                          ("MPF", lambda: ler_api_plone(MPF_BAHIA_API)),
                          ("Governo da Bahia", ler_governo_bahia)]:
         try:
