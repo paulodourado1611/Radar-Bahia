@@ -1,0 +1,67 @@
+# Palavras que fazem uma notícia do Globo ou da Folha entrar no Radar.
+# Uma expressão por linha. Maiúsculas e acentos não importam.
+# Linhas que começam com # são só comentários.
+
+# --- Estado e capital ---
+Bahia
+baiano
+baiana
+baianos
+baianas
+Salvador
+soteropolitano
+soteropolitana
+
+# --- Cidades e regiões ---
+# (Evite nomes ambíguos: "Barreiras" é palavra comum, "Porto Seguro" é seguradora,
+#  "Juazeiro" pode ser Juazeiro do Norte, no Ceará.)
+Feira de Santana
+Vitória da Conquista
+Camaçari
+Lauro de Freitas
+Ilhéus
+Itabuna
+Porto Seguro (BA)
+Luís Eduardo Magalhães
+Teixeira de Freitas
+Jequié
+Alagoinhas
+Chapada Diamantina
+Recôncavo
+Oeste baiano
+Sul da Bahia
+Baía de Todos-os-Santos
+
+# --- Política (edite à vontade: tire quem saiu, ponha quem entrou) ---
+Jerônimo Rodrigues
+ACM Neto
+Bruno Reis
+Jaques Wagner
+Rui Costa
+Otto Alencar
+Angelo Coronel
+João Roma
+Geddel
+Lídice da Mata
+Elmar Nascimento
+Antonio Brito
+Adolfo Menezes
+Ivana Bastos
+Leo Prates
+Ana Paula Matos
+Sidônio Palmeira
+Assembleia Legislativa da Bahia
+
+# --- Empresas e órgãos ---
+Embasa
+Coelba
+Neoenergia Coelba
+BYD
+Ponte Salvador-Itaparica
+Ferrovia de Integração Oeste-Leste
+Fiol
+Porto Sul
+TCM-BA
+TCE-BA
+TJ-BA
+MP-BA

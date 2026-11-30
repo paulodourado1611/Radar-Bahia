@@ -1,0 +1,17 @@
+# Se a notícia tiver qualquer uma destas palavras, ela é IGNORADA.
+# Serve principalmente para tirar o futebol (o "Bahia" time).
+
+Esporte Clube Bahia
+Brasileirão
+Série A
+Série B
+Copa do Brasil
+rebaixamento
+rebaixado
+Ba-Vi
+tricolor
+artilheiro
+técnico do Bahia
+Rogério Ceni
+Arena Fonte Nova
+Barradão
