@@ -17,6 +17,7 @@ Para mudar O QUE o robô procura, você não precisa mexer neste arquivo:
 basta editar os arquivos .txt (uma palavra ou expressão por linha).
 """
 
+import gzip
 import html
 import json
 import os
@@ -26,6 +27,7 @@ import time
 import unicodedata
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
+import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -56,7 +58,7 @@ VALOR_ALTO = 1_000_000
 # Ferramentas básicas
 # ---------------------------------------------------------------------------
 
-def baixar(url, tentativas=3):
+def baixar(url, tentativas=4):
     """Baixa uma página e devolve o texto. Tenta de novo se falhar."""
     for tentativa in range(1, tentativas + 1):
         try:
@@ -66,6 +68,8 @@ def baixar(url, tentativas=3):
             with urllib.request.urlopen(pedido, timeout=40) as resposta:
                 bruto = resposta.read()
                 codificacao = resposta.headers.get_content_charset()
+            if bruto[:2] == b"\x1f\x8b":  # alguns sites mandam compactado mesmo sem pedir
+                bruto = gzip.decompress(bruto)
             if not codificacao:
                 achou = re.search(rb'encoding="([^"]+)"', bruto[:200])
                 codificacao = achou.group(1).decode() if achou else "utf-8"
@@ -74,7 +78,7 @@ def baixar(url, tentativas=3):
             if tentativa == tentativas:
                 raise
             print(f"  (falhou {url}: {erro}; tentando de novo)")
-            time.sleep(5 * tentativa)
+            time.sleep(10 * tentativa)
 
 
 def normalizar(texto):
@@ -269,8 +273,8 @@ def ronda_diario_salvador(vistos, data=None):
             print(f"  não consegui abrir o ato {ato['id']}: {erro}")
             return ""
 
-    # Abre 4 atos ao mesmo tempo para a ronda não demorar demais.
-    with ThreadPoolExecutor(max_workers=4) as equipe:
+    # Abre 2 atos ao mesmo tempo: mais que isso o site da prefeitura reclama.
+    with ThreadPoolExecutor(max_workers=2) as equipe:
         conteudos = list(equipe.map(abrir_ato, novos))
 
     destaques, outros = [], []
@@ -361,8 +365,11 @@ def montar_mensagens(noticias, diario):
 
 
 def enviar_telegram(mensagens):
-    token = os.environ.get("TELEGRAM_TOKEN")
-    chat_id = os.environ.get("TELEGRAM_CHAT_ID")
+    # strip() tira espaços e quebras de linha coladas sem querer.
+    token = (os.environ.get("TELEGRAM_TOKEN") or "").strip().strip('"').strip("'")
+    chat_id = (os.environ.get("TELEGRAM_CHAT_ID") or "").strip()
+    if token.lower().startswith("bot") and ":" in token:
+        token = token[3:]
     if not token or not chat_id:
         print("\n--- TELEGRAM NÃO CONFIGURADO: mostrando aqui o que seria enviado ---\n")
         for m in mensagens:
@@ -377,9 +384,16 @@ def enviar_telegram(mensagens):
             "disable_web_page_preview": "true",
         }).encode()
         url = f"https://api.telegram.org/bot{token}/sendMessage"
-        with urllib.request.urlopen(url, data=dados, timeout=30) as resposta:
-            if resposta.status != 200:
-                raise RuntimeError(f"Telegram respondeu {resposta.status}")
+        try:
+            urllib.request.urlopen(url, data=dados, timeout=30).close()
+        except urllib.error.HTTPError as erro:
+            explicacao = {
+                401: "o TELEGRAM_TOKEN está errado (confira se colou o token inteiro)",
+                404: "o TELEGRAM_TOKEN está errado (confira se colou o token inteiro)",
+                400: "o TELEGRAM_CHAT_ID está errado, ou você ainda não mandou um 'oi' para o robô",
+                403: "o robô foi bloqueado no Telegram; abra a conversa com ele e mande 'oi'",
+            }.get(erro.code, erro.read().decode(errors="replace"))
+            sys.exit(f"\nERRO NO TELEGRAM: {explicacao}\n")
         time.sleep(1)
     print(f"Enviadas {len(mensagens)} mensagens para o Telegram.")
 
