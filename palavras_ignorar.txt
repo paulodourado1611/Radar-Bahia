@@ -1,17 +1,56 @@
-# Se a notícia tiver qualquer uma destas palavras, ela é IGNORADA.
-# Serve principalmente para tirar o futebol (o "Bahia" time).
+# 🚫 Se a notícia tiver qualquer uma destas palavras, ela é IGNORADA.
+# Hoje serve para tirar TODO tipo de esporte.
+# (Matérias das seções de esporte dos sites já são cortadas automaticamente.)
+#
+# Cuidado: não coloque só "Bahia" ou só "Vitória" aqui,
+# senão some notícia de Vitória da Conquista e do estado.
 
+futebol
 Esporte Clube Bahia
+EC Bahia
+Esporte Clube Vitória
+Ba-Vi
 Brasileirão
 Série A
 Série B
+Série C
 Copa do Brasil
+Copa do Nordeste
+Libertadores
+Sul-Americana
+Campeonato Baiano
+Baianão
 rebaixamento
 rebaixado
-Ba-Vi
+acesso à Série A
 tricolor
+rubro-negro
+Leão da Barra
+Esquadrão
 artilheiro
+atacante
+zagueiro
+goleiro
+meia-atacante
+volante
+lateral-esquerdo
+lateral-direito
 técnico do Bahia
-Rogério Ceni
+técnico do Vitória
 Arena Fonte Nova
 Barradão
+Pituaçu
+CBF
+Fifa
+Seleção Brasileira
+Copa do Mundo
+Fórmula 1
+vôlei
+basquete
+NBA
+UFC
+tênis
+Olimpíada
+Olimpíadas
+Jogos Olímpicos
+maratona

@@ -3,9 +3,10 @@ Radar Bahia
 ===========
 Robô que faz a "ronda" de pautas e manda um resumo no Telegram.
 
-Fontes (versão 1):
-  - O Globo e Folha de S.Paulo: notícias que citam a Bahia
-  - Diário Oficial do Município de Salvador: atos do dia que parecem pauta
+Fontes:
+  - Diário Oficial do Município de Salvador: atos com valor-notícia
+  - Sites baianos: Política Livre, A Tarde e Correio (política, Bahia, economia)
+  - Jornais nacionais: O Globo e Folha (só o que cita a Bahia)
 
 Como funciona, em resumo:
   1. Baixa as notícias e os atos do diário.
@@ -25,10 +26,10 @@ import re
 import sys
 import time
 import unicodedata
-import urllib.parse
-from concurrent.futures import ThreadPoolExecutor
 import urllib.error
+import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -37,7 +38,8 @@ ARQUIVO_VISTOS = PASTA / "vistos.json"
 FUSO_BAHIA = timezone(timedelta(hours=-3))
 NAVEGADOR = "Mozilla/5.0 (RadarBahia; uso jornalistico)"
 
-FEEDS_JORNAIS = {
+# Jornais nacionais: só entra notícia que cite a Bahia (palavras_bahia.txt).
+FEEDS_NACIONAIS = {
     "O Globo": ["https://oglobo.globo.com/rss/oglobo"],
     "Folha": [
         "https://feeds.folha.uol.com.br/emcimadahora/rss091.xml",
@@ -47,11 +49,30 @@ FEEDS_JORNAIS = {
     ],
 }
 
+# Sites baianos: entra tudo das seções abaixo (o pedaço do endereço da matéria).
+FEEDS_BAIANOS = {
+    "A Tarde": ["https://atarde.com.br/rss"],
+    "Correio": [
+        "https://www.correio24horas.com.br/rss/politica",
+        "https://www.correio24horas.com.br/rss",
+    ],
+}
+SECOES_BAIANAS = {"politica", "bahia", "economia", "municipios", "salvador", "minha-bahia"}
+
+POLITICA_LIVRE = "https://www.politicalivre.com.br"
+
+# Endereços que denunciam matéria de esporte, em qualquer site.
+URL_ESPORTE = re.compile(r"/(esportes?|futebol|ecbahia|ecvitoria|ba-vi|copa)(/|-)|//ge\.globo", re.I)
+
 DIARIO_SALVADOR = "https://dom.salvador.ba.gov.br"
 
-# Atos do diário com valor a partir deste (em reais) sempre vão para "Para olhar",
-# mesmo sem nenhuma palavra de alerta.
-VALOR_ALTO = 1_000_000
+# Valores (em reais) que dão "peso de notícia" a um ato do diário.
+VALOR_ALTO = 1_000_000          # 💰 a partir daqui, sempre aparece
+VALOR_MUITO_ALTO = 10_000_000   # 💰💰 vai para o topo
+VALOR_SEM_LICITACAO = 100_000   # dispensa/inexigibilidade a partir daqui vira ⚠️
+
+# Quantos atos do diário mostrar por ronda (os de maior peso primeiro).
+MAXIMO_ATOS = 15
 
 
 # ---------------------------------------------------------------------------
@@ -83,7 +104,7 @@ def baixar(url, tentativas=4):
 
 def normalizar(texto):
     """Minúsculas e sem acento, para 'Jerônimo' e 'jeronimo' serem iguais."""
-    texto = unicodedata.normalize("NFD", texto.lower())
+    texto = unicodedata.normalize("NFD", (texto or "").lower())
     return "".join(c for c in texto if unicodedata.category(c) != "Mn")
 
 
@@ -122,6 +143,11 @@ def esc(texto):
     return html.escape(texto or "", quote=False)
 
 
+def chave_titulo(titulo):
+    """Identifica a mesma notícia publicada em dois sites (ex.: Folha e Política Livre)."""
+    return "titulo:" + re.sub(r"[^a-z0-9]", "", normalizar(titulo))[:70]
+
+
 # ---------------------------------------------------------------------------
 # Memória: o que já foi enviado
 # ---------------------------------------------------------------------------
@@ -143,7 +169,7 @@ def salvar_vistos(vistos):
 
 
 # ---------------------------------------------------------------------------
-# Fonte 1: jornais (O Globo e Folha)
+# Notícias: leitura das fontes
 # ---------------------------------------------------------------------------
 
 def ler_feed(url):
@@ -169,37 +195,120 @@ def ler_feed(url):
     return noticias
 
 
-def ronda_jornais(vistos):
+def ler_politica_livre():
+    """O Política Livre não tem RSS: os dados vêm embutidos na página inicial."""
+    pagina = baixar(POLITICA_LIVRE + "/")
+    achou = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', pagina, re.S)
+    if not achou:
+        raise RuntimeError("formato do site do Política Livre mudou")
+    dados = json.loads(achou.group(1))["props"]["pageProps"]
+
+    noticias, ids = [], set()
+    for secao in ["destaqueFixo", "destaquePrincipal", "destaqueSecundario",
+                  "destaqueLateral", "exclusivas", "radarPoder", "ultimas", "entrevistas"]:
+        lista = dados.get(secao) or []
+        if isinstance(lista, dict):
+            lista = [lista]
+        for item in lista:
+            if not isinstance(item, dict) or not item.get("titulo") or not item.get("slug"):
+                continue
+            if item.get("id") in ids:
+                continue
+            ids.add(item.get("id"))
+            quando = item.get("data_hora_publicacao") or item.get("data_hora_cadastro") or ""
+            if not re.match(r"\d{4}-\d{2}", quando):
+                continue
+            categoria = item.get("categoria_principal") or {}
+            categoria = categoria.get("titulo", "") if isinstance(categoria, dict) else str(categoria)
+            exclusiva = secao == "exclusivas" or "exclusiv" in normalizar(categoria)
+            noticias.append({
+                "titulo": limpar_html(item["titulo"]),
+                "link": f"{POLITICA_LIVRE}/{quando[:4]}/{quando[5:7]}/{item['slug']}",
+                "resumo": limpar_html(item.get("chamada") or item.get("texto") or "")[:400],
+                "categoria": categoria,
+                "exclusiva": exclusiva,
+            })
+    return noticias
+
+
+def eh_esporte(noticia, termos_esporte):
+    if URL_ESPORTE.search(noticia["link"]):
+        return True
+    if normalizar(noticia.get("categoria", "")) in {"esporte", "esportes", "futebol"}:
+        return True
+    return bool(achar_termos(noticia["titulo"] + " " + noticia["resumo"], termos_esporte))
+
+
+def secao_do_link(link):
+    caminho = urllib.parse.urlparse(link).path.strip("/").split("/")
+    return caminho[0] if caminho else ""
+
+
+def ronda_noticias(vistos):
+    """Devolve {"baianos": [...], "nacionais": [...]} só com notícias novas."""
     termos_bahia = ler_lista("palavras_bahia.txt")
     termos_ignorar = ler_lista("palavras_ignorar.txt")
-    encontradas = []
-    links_nesta_rodada = set()
+    ja_nesta_rodada = set()
+    resultado = {"baianos": [], "nacionais": []}
 
-    for jornal, feeds in FEEDS_JORNAIS.items():
+    def aceitar(noticia, fonte, grupo, motivos=None):
+        chaves = ["noticia:" + noticia["link"], chave_titulo(noticia["titulo"])]
+        if any(c in vistos or c in ja_nesta_rodada for c in chaves):
+            return
+        if eh_esporte(noticia, termos_ignorar):
+            return
+        ja_nesta_rodada.update(chaves)
+        resultado[grupo].append({**noticia, "fonte": fonte, "motivos": motivos or [], "chaves": chaves})
+
+    # 1) Política Livre: tudo (menos esporte). As seções "Brasil" e "Mundo"
+    #    são republicação de notícia nacional: só entram se citarem a Bahia.
+    try:
+        lista = ler_politica_livre()
+        print(f"Política Livre: {len(lista)} notícias")
+        for n in lista:
+            if normalizar(n["titulo"]).startswith("assista"):
+                continue
+            if normalizar(n["categoria"]) in {"brasil", "mundo"}:
+                if not achar_termos(n["titulo"] + " " + n["resumo"], termos_bahia):
+                    continue
+            aceitar(n, "Política Livre", "baianos")
+    except Exception as erro:
+        print(f"ERRO ao ler Política Livre: {erro}")
+
+    # 2) A Tarde e Correio: só as seções escolhidas em SECOES_BAIANAS.
+    for fonte, feeds in FEEDS_BAIANOS.items():
         for url in feeds:
             try:
-                noticias = ler_feed(url)
+                lista = ler_feed(url)
             except Exception as erro:
-                print(f"ERRO ao ler {jornal} ({url}): {erro}")
+                print(f"ERRO ao ler {fonte} ({url}): {erro}")
                 continue
-            print(f"{jornal}: {len(noticias)} notícias em {url}")
-            for n in noticias:
-                chave = "noticia:" + n["link"]
-                if chave in vistos or n["link"] in links_nesta_rodada:
-                    continue
-                texto = n["titulo"] + " " + n["resumo"]
-                motivos = achar_termos(texto, termos_bahia)
-                if not motivos:
-                    continue
-                if achar_termos(texto, termos_ignorar):
-                    continue
-                links_nesta_rodada.add(n["link"])
-                encontradas.append({**n, "jornal": jornal, "motivos": motivos, "chave": chave})
-    return encontradas
+            print(f"{fonte}: {len(lista)} notícias em {url}")
+            for n in lista:
+                if secao_do_link(n["link"]) in SECOES_BAIANAS:
+                    aceitar(n, fonte, "baianos")
+
+    # 3) Globo e Folha: só o que cita a Bahia.
+    for fonte, feeds in FEEDS_NACIONAIS.items():
+        for url in feeds:
+            try:
+                lista = ler_feed(url)
+            except Exception as erro:
+                print(f"ERRO ao ler {fonte} ({url}): {erro}")
+                continue
+            print(f"{fonte}: {len(lista)} notícias em {url}")
+            for n in lista:
+                motivos = achar_termos(n["titulo"] + " " + n["resumo"], termos_bahia)
+                if motivos:
+                    aceitar(n, fonte, "nacionais", motivos)
+
+    # Exclusivas do Política Livre primeiro.
+    resultado["baianos"].sort(key=lambda n: not n.get("exclusiva"))
+    return resultado
 
 
 # ---------------------------------------------------------------------------
-# Fonte 2: Diário Oficial do Município de Salvador
+# Diário Oficial do Município de Salvador
 # ---------------------------------------------------------------------------
 
 def dados_da_pagina_salvador(url):
@@ -236,9 +345,72 @@ def resumir_objeto(texto):
     return achou.group(1) if achou else texto[:220]
 
 
+CARGO_ALTO = re.compile(
+    r"(nomear|nomeia|exonerar|exonera|designar|dispensar)\b.{0,250}?"
+    r"(cargo|fun[cç][aã]o)[^.]{0,60}?\b("
+    r"secret[aá]rio|secretária|subsecret[aá]rio|subsecretária|presidente|diretor[a]?[ -]presidente|"
+    r"chefe de gabinete|procurador[a]?[ -]geral|controlador[a]?[ -]geral|"
+    r"superintendente|ouvidor[a]?[ -]geral|comandante)",
+    re.I | re.S,
+)
+SEM_LICITACAO = ["dispensa de licitação", "dispensa de licitacao", "inexigibilidade", "sem licitação"]
+
+
+def avaliar_ato(titulo, texto, listas):
+    """Dá uma nota de valor-notícia ao ato e diz por quê."""
+    completo = titulo + " " + texto
+    valor = maior_valor(texto)
+    etiquetas, nota = [], 0
+
+    # Remanejamento de orçamento ("Crédito Adicional Suplementar") é rotina:
+    # sempre fala em "anulação" de dotação. Só vira destaque se citar nome relevante.
+    if "decretos financeiros" in normalizar(titulo) or "credito adicional suplementar" in normalizar(texto):
+        nomes = achar_termos(completo, listas["nomes"])
+        if not nomes:
+            return 0, [], valor
+
+    if valor >= VALOR_MUITO_ALTO:
+        etiquetas.append(f"💰💰 {formatar_reais(valor)}")
+        nota += 4
+    elif valor >= VALOR_ALTO:
+        etiquetas.append(f"💰 {formatar_reais(valor)}")
+        nota += 2
+
+    nomes = achar_termos(completo, listas["nomes"])
+    if nomes:
+        etiquetas.append("👤 " + ", ".join(nomes[:3]))
+        nota += 3
+
+    alertas = achar_termos(completo, listas["alertas"])
+    if achar_termos(completo, SEM_LICITACAO) and valor >= VALOR_SEM_LICITACAO:
+        alertas.insert(0, "sem licitação")
+    if alertas:
+        etiquetas.append("⚠️ " + ", ".join(alertas[:3]))
+        nota += 2 + min(len(alertas), 3)
+
+    cargo = CARGO_ALTO.search(texto)
+    if cargo:
+        etiquetas.append("🎯 cargo alto: " + cargo.group(3).lower())
+        nota += 3
+
+    temas = achar_termos(completo, listas["temas"])
+    if temas:
+        etiquetas.append("🔥 " + ", ".join(temas[:3]))
+        nota += 2
+
+    if 1_000 <= valor < VALOR_ALTO and etiquetas:
+        etiquetas.insert(0, f"💵 {formatar_reais(valor)}")
+
+    return nota, etiquetas, valor
+
+
 def ronda_diario_salvador(vistos, data=None):
     data = data or datetime.now(FUSO_BAHIA).strftime("%Y-%m-%d")
-    termos_alerta = ler_lista("palavras_diario.txt")
+    listas = {
+        "nomes": ler_lista("nomes_relevantes.txt"),
+        "alertas": ler_lista("sinais_de_alerta.txt"),
+        "temas": ler_lista("temas_quentes.txt"),
+    }
 
     capa = dados_da_pagina_salvador(f"{DIARIO_SALVADOR}/diario/dia?data={data}")
     if capa.get("date") != data:
@@ -277,38 +449,36 @@ def ronda_diario_salvador(vistos, data=None):
     with ThreadPoolExecutor(max_workers=2) as equipe:
         conteudos = list(equipe.map(abrir_ato, novos))
 
-    destaques, outros = [], []
+    avaliados = []
     for ato, conteudo in zip(novos, conteudos):
         ementa = re.search(r'class="ato-ementa"[^>]*>(.*?)</p>', conteudo, re.S)
         ementa = limpar_html(ementa.group(1)) if ementa else ""
         texto = limpar_html(conteudo)
-        motivos = achar_termos(ato["titulo"] + " " + texto, termos_alerta)
-        valor = maior_valor(texto)
-        if valor >= VALOR_ALTO:
-            motivos.append("valor alto")
-        item = {
+        nota, etiquetas, valor = avaliar_ato(ato["titulo"], texto, listas)
+        avaliados.append({
             "chave": f"salvador:{ato['id']}",
             "titulo": ato["titulo"],
             "numero": ato.get("numero") or "",
             "orgao": ato.get("secretaria_exibicao") or ato.get("orgao") or "",
             "ementa": ementa or resumir_objeto(texto),
             "valor": valor,
+            "nota": nota,
+            "etiquetas": etiquetas,
             "link": f"{DIARIO_SALVADOR}/diario/{ato['id']}",
-            "motivos": motivos,
-        }
-        (destaques if motivos else outros).append(item)
+        })
 
-    # Os de maior valor primeiro.
-    destaques.sort(key=lambda a: a["valor"], reverse=True)
-
+    destaques = sorted((a for a in avaliados if a["nota"] > 0),
+                       key=lambda a: (a["nota"], a["valor"]), reverse=True)
     return {
         "data": data,
         "numero_edicao": capa.get("numero_edicao"),
         "resumo_oficial": capa.get("resumo") or "",
         "pdf": f"{DIARIO_SALVADOR}/diario/dia/pdf?data={data}",
-        "destaques": destaques,
-        "outros": outros,
-        "primeira_vez_hoje": not any(k.startswith(f"salvador-edicao:{data}") for k in vistos),
+        "destaques": destaques[:MAXIMO_ATOS],
+        "destaques_extras": max(0, len(destaques) - MAXIMO_ATOS),
+        "rotina": len(avaliados) - len(destaques),
+        "todos": avaliados,
+        "primeira_vez_hoje": f"salvador-edicao:{data}" not in vistos,
     }
 
 
@@ -320,35 +490,44 @@ def montar_mensagens(noticias, diario):
     agora = datetime.now(FUSO_BAHIA).strftime("%d/%m %H:%M")
     blocos = [f"📡 <b>Radar Bahia</b> · {agora}"]
 
-    if noticias:
-        blocos.append(f"\n📰 <b>Jornais nacionais</b> ({len(noticias)} novas)")
-        for n in noticias:
-            blocos.append(
-                f"\n• <b>{esc(n['jornal'])}</b>: <a href=\"{esc(n['link'])}\">{esc(n['titulo'])}</a>"
-                f"\n  <i>{esc(', '.join(n['motivos'][:4]))}</i>"
-            )
-
-    if diario and (diario["destaques"] or diario["outros"]):
+    if diario and diario["todos"]:
         blocos.append(
             f"\n\n🏛️ <b>Diário Oficial de Salvador</b> · edição {diario['numero_edicao']}"
             f" · <a href=\"{diario['pdf']}\">PDF</a>"
         )
         if diario["primeira_vez_hoje"] and diario["resumo_oficial"]:
             blocos.append(f"\n<i>Resumo da prefeitura:</i> {esc(diario['resumo_oficial'])}")
-        if diario["destaques"]:
-            blocos.append(f"\n<b>Para olhar</b> ({len(diario['destaques'])}):")
-            for a in diario["destaques"]:
-                cabecalho = a["titulo"]
-                if a["numero"] and a["numero"] not in cabecalho:
-                    cabecalho += " " + a["numero"]
-                valor = f" 💰 <b>{formatar_reais(a['valor'])}</b>" if a["valor"] else ""
-                blocos.append(
-                    f"\n• <a href=\"{a['link']}\">{esc(cabecalho[:120])}</a>{valor}"
-                    f"\n  <i>{esc(a['orgao'])}</i>"
-                    f"\n  {esc(a['ementa'][:280])}"
-                )
-        if diario["outros"]:
-            blocos.append(f"\n+ {len(diario['outros'])} atos de rotina sem palavras de alerta.")
+        for a in diario["destaques"]:
+            cabecalho = a["titulo"]
+            if a["numero"] and a["numero"] not in cabecalho:
+                cabecalho += " " + a["numero"]
+            blocos.append(
+                f"\n\n• <a href=\"{a['link']}\">{esc(cabecalho[:120])}</a>"
+                f"\n  {esc(' · '.join(a['etiquetas']))}"
+                f"\n  <i>{esc(a['orgao'])}</i>"
+                f"\n  {esc(a['ementa'][:260])}"
+            )
+        resto = []
+        if diario["destaques_extras"]:
+            resto.append(f"+ {diario['destaques_extras']} atos de menor peso")
+        if diario["rotina"]:
+            resto.append(f"+ {diario['rotina']} atos de rotina")
+        if resto:
+            blocos.append("\n\n" + " · ".join(resto) + ".")
+
+    def lista_noticias(titulo_secao, itens):
+        if not itens:
+            return
+        blocos.append(f"\n\n{titulo_secao} ({len(itens)})")
+        for n in itens:
+            selo = "⭐ " if n.get("exclusiva") else ""
+            blocos.append(
+                f"\n• {selo}<b>{esc(n['fonte'])}</b>: "
+                f"<a href=\"{esc(n['link'])}\">{esc(n['titulo'])}</a>"
+            )
+
+    lista_noticias("🗞️ <b>Sites baianos</b>", noticias["baianos"])
+    lista_noticias("📰 <b>Jornais nacionais</b>", noticias["nacionais"])
 
     if len(blocos) == 1:
         return []
@@ -371,16 +550,18 @@ def enviar_telegram(mensagens):
     if token.lower().startswith("bot") and ":" in token:
         token = token[3:]
     # O iPad/iPhone troca "--" por "—" (travessão) e "-" por "–". Desfaz isso.
-    token = token.replace("\u2014", "--").replace("\u2013", "-").replace(" ", "")
-    if not token.isascii():
-        sys.exit("\nERRO NO TELEGRAM: o TELEGRAM_TOKEN tem caracteres estranhos (acento ou símbolo). "
-                 "Copie de novo do @BotFather pelo computador.\n")
+    token = token.replace("—", "--").replace("–", "-").replace(" ", "")
+
     if not token or not chat_id:
         print("\n--- TELEGRAM NÃO CONFIGURADO: mostrando aqui o que seria enviado ---\n")
         for m in mensagens:
             print(m)
             print("\n" + "-" * 60)
         return
+    if not token.isascii():
+        sys.exit("\nERRO NO TELEGRAM: o TELEGRAM_TOKEN tem caracteres estranhos (acento ou símbolo). "
+                 "Copie de novo do @BotFather pelo computador.\n")
+
     for m in mensagens:
         dados = urllib.parse.urlencode({
             "chat_id": chat_id,
@@ -411,7 +592,7 @@ def main():
     vistos = carregar_vistos()
     agora = datetime.now(FUSO_BAHIA).isoformat()
 
-    noticias = ronda_jornais(vistos)
+    noticias = ronda_noticias(vistos)
 
     diario = None
     try:
@@ -426,10 +607,12 @@ def main():
         print("Nada novo nesta ronda.")
 
     # Só marca como visto depois de enviar com sucesso.
-    for n in noticias:
-        vistos[n["chave"]] = agora
+    for grupo in noticias.values():
+        for n in grupo:
+            for chave in n["chaves"]:
+                vistos[chave] = agora
     if diario:
-        for a in diario["destaques"] + diario["outros"]:
+        for a in diario["todos"]:
             vistos[a["chave"]] = agora
         vistos[f"salvador-edicao:{diario['data']}"] = agora
     salvar_vistos(vistos)

@@ -1,0 +1,49 @@
+# 👤 NOMES RELEVANTES no Diário Oficial
+# Se um ato citar algum destes nomes, ele ganha destaque.
+# Coloque políticos, empresários, empresas e famílias que dão notícia.
+# Uma expressão por linha. Maiúsculas e acentos não importam.
+#
+# Atenção: NÃO coloque o prefeito nem quem assina os atos todo dia,
+# senão todo decreto vira destaque.
+
+# --- Políticos ---
+ACM Neto
+Jerônimo Rodrigues
+Jaques Wagner
+Rui Costa
+Otto Alencar
+Angelo Coronel
+João Roma
+Geddel Vieira Lima
+Lúcio Vieira Lima
+Lídice da Mata
+Elmar Nascimento
+Antonio Brito
+Adolfo Menezes
+Ivana Bastos
+Leo Prates
+Alexandre Aleluia
+Tiago Correia
+Jonga Bacelar
+Sidônio Palmeira
+
+# --- Empresas e grupos econômicos ---
+Novonor
+Odebrecht
+OAS
+Metha
+Braskem
+Acelen
+Bahiagás
+Neoenergia
+Coelba
+Embasa
+CCR Metrô Bahia
+BYD
+Petrobras
+# (Não coloque "Vale": pega qualquer empresa com "Vale" no nome.)
+Camargo Corrêa
+Andrade Gutierrez
+Queiroz Galvão
+JBS
+Mitsui

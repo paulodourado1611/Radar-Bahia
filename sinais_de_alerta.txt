@@ -1,0 +1,41 @@
+# ⚠️ SINAIS DE ALERTA no Diário Oficial
+# Expressões que costumam indicar algo estranho, polêmico ou que merece apuração.
+# (Contratação sem licitação acima de R$ 100 mil já é alerta automático.)
+
+# --- Contratação e pagamento fora do normal ---
+contratação emergencial
+caráter emergencial
+reconhecimento de dívida
+indenizatório
+indenização
+reequilíbrio econômico-financeiro
+repactuação
+acréscimo
+adesão à ata
+
+# --- Problemas e punições ---
+rescisão
+anulação
+anula
+revogação
+suspensão
+penalidade
+multa
+inidoneidade
+impedimento de licitar
+irregularidade
+processo administrativo disciplinar
+sindicância
+demissão
+cassação
+ressarcimento
+devolução
+
+# --- Órgãos de controle ---
+Ministério Público
+Tribunal de Contas
+TCM
+Polícia Federal
+Controladoria-Geral da União
+determinação judicial
+decisão judicial

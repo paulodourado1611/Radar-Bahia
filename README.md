@@ -5,22 +5,38 @@ Robô que faz a ronda de pautas e manda um resumo no Telegram, 5 vezes por dia
 
 ## O que ele vigia
 
-| Fonte | O que entra no alerta |
+| Fonte | O que entra |
 |---|---|
-| **O Globo** e **Folha** | Notícias que citam a Bahia, cidades baianas ou políticos baianos (sem futebol) |
-| **Diário Oficial de Salvador** | Nomeações e exonerações, dispensas e inexigibilidades de licitação, valores a partir de R$ 1 milhão e temas quentes (Carnaval, metrô...) |
+| **Diário Oficial de Salvador** | Atos com valor-notícia (veja abaixo), os de maior peso primeiro |
+| **Política Livre** | Tudo (⭐ = exclusivas do site). Seções Brasil/Mundo só se citarem a Bahia |
+| **A Tarde** e **Correio** | Seções de política, Bahia, Salvador, municípios e economia |
+| **O Globo** e **Folha** | Só o que cita a Bahia, cidades ou políticos baianos |
 
-Cada coisa só é enviada **uma vez**: o robô anota o que já mandou no `vistos.json`.
+Esporte é cortado de todas as fontes. A mesma notícia publicada em dois sites só chega uma vez.
+
+## Como o diário é filtrado (valor-notícia)
+
+Cada ato ganha etiquetas e uma nota. Só aparecem os que têm alguma etiqueta:
+
+| Etiqueta | Quando aparece | Lista que você pode editar |
+|---|---|---|
+| 💰 / 💰💰 | Valor a partir de R$ 1 milhão / R$ 10 milhões | (no começo do `radar.py`) |
+| 👤 | Cita um nome relevante (político, empresa, grupo) | `nomes_relevantes.txt` |
+| ⚠️ | Sinal de algo estranho: emergencial, reconhecimento de dívida, multa, rescisão, Ministério Público... e contratação **sem licitação acima de R$ 100 mil** | `sinais_de_alerta.txt` |
+| 🎯 | Nomeação ou exoneração de cargo alto (secretário, presidente, diretor-presidente...) | (automático) |
+| 🔥 | Tema quente: Carnaval, metrô, encosta, tarifa... | `temas_quentes.txt` |
+
+Remanejamentos de orçamento ("Decretos Financeiros") são tratados como rotina,
+a não ser que citem um nome relevante.
 
 ## Como ajustar (sem programar)
 
-Edite os arquivos de texto direto no site do GitHub (abra o arquivo e clique no lápis ✏️):
+Abra o arquivo aqui no GitHub e clique no lápis ✏️. Uma expressão por linha;
+maiúsculas e acentos não importam. Depois clique em **Commit changes**.
 
-- `palavras_bahia.txt`: o que faz uma notícia de jornal entrar
-- `palavras_ignorar.txt`: o que faz uma notícia ser descartada (ex.: futebol)
-- `palavras_diario.txt`: o que faz um ato do diário virar destaque
-
-Uma expressão por linha. Maiúsculas e acentos não importam.
+- `palavras_bahia.txt`: o que faz uma notícia nacional entrar
+- `palavras_ignorar.txt`: o que faz uma notícia ser descartada (esporte)
+- `nomes_relevantes.txt`, `sinais_de_alerta.txt`, `temas_quentes.txt`: filtros do diário
 
 ## Rodar agora, fora do horário
 
@@ -28,14 +44,12 @@ Aba **Actions** → **Radar Bahia** → botão **Run workflow**.
 
 ## Configuração (uma vez só)
 
-Em **Settings → Secrets and variables → Actions → New repository secret**, crie:
-
-- `TELEGRAM_TOKEN`: o token que o @BotFather te deu
-- `TELEGRAM_CHAT_ID`: o seu número de identificação no Telegram (pegue com o @userinfobot)
+Em **Settings → Secrets and variables → Actions**: `TELEGRAM_TOKEN` e `TELEGRAM_CHAT_ID`.
 
 ## Próximas fontes
 
-- [ ] Diário Oficial do Estado (dool.egba.ba.gov.br)
+- [ ] Diário Oficial do Estado (bloqueia acesso de fora do Brasil)
 - [ ] TCM-BA e TCE-BA
-- [ ] Sites baianos (A Tarde, Bnews, Correio, Política Livre)
+- [ ] Bnews
 - [ ] Diário Oficial da União filtrado por Bahia
+- [ ] IA para dizer "por que é pauta" em cada destaque
