@@ -4,10 +4,17 @@ jobs:
   t:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - run: |
-          for u in https://atarde.com.br/rss https://www.correio24horas.com.br/rss/politica; do
-            echo "=== $u"
-            curl -sS -m 30 -A "Mozilla/5.0 (RadarBahia; uso jornalistico)" -o r.txt -w "code=%{http_code} type=%{content_type}\n" "$u"
-            head -c 400 r.txt; echo
-            curl -sS -m 30 -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36" -o r2.txt -w "browserUA code=%{http_code}\n" "$u"; grep -c "<item" r2.txt
-          done
+          python - <<'P'
+          import radar, urllib.request
+          for u in ["https://atarde.com.br/rss","https://www.correio24horas.com.br/rss/politica"]:
+              req=urllib.request.Request(u,headers={"User-Agent":radar.NAVEGADOR,"Accept-Encoding":"identity"})
+              r=urllib.request.urlopen(req,timeout=40); b=r.read()
+              print(u, r.status, r.headers.get("Content-Type"), r.headers.get("Content-Encoding"), len(b), repr(b[:120]))
+              t=radar.baixar(u); print("  baixar:", len(t), repr(t[:120]), t.count("<item"))
+              print("  ler_feed:", len(radar.ler_feed(u)))
+          P
