@@ -370,6 +370,11 @@ def enviar_telegram(mensagens):
     chat_id = (os.environ.get("TELEGRAM_CHAT_ID") or "").strip()
     if token.lower().startswith("bot") and ":" in token:
         token = token[3:]
+    # O iPad/iPhone troca "--" por "—" (travessão) e "-" por "–". Desfaz isso.
+    token = token.replace("\u2014", "--").replace("\u2013", "-").replace(" ", "")
+    if not token.isascii():
+        sys.exit("\nERRO NO TELEGRAM: o TELEGRAM_TOKEN tem caracteres estranhos (acento ou símbolo). "
+                 "Copie de novo do @BotFather pelo computador.\n")
     if not token or not chat_id:
         print("\n--- TELEGRAM NÃO CONFIGURADO: mostrando aqui o que seria enviado ---\n")
         for m in mensagens:
