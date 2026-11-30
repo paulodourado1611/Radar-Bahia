@@ -19,13 +19,14 @@ As prioridades levam em conta: exclusivas do Política Livre (⭐), nomes de
 | **Política Livre** | Tudo (⭐ = exclusivas do site). Seções Brasil/Mundo só se citarem a Bahia |
 | **A Tarde** e **Correio** | Política e Salvador sempre; Bahia e municípios só se o assunto for político. Economia fica de fora |
 | **O Globo** e **Folha** | Só o que cita a Bahia, cidades ou políticos baianos |
+| 🚨 **Releases oficiais** | **PF** (só unidade da Bahia), **PRF-BA**, **MPF-BA** e **Governo da Bahia** |
 
 Regras para as notícias:
 - **Só notícia nova:** publicada desde a ronda anterior. O diário continua com a edição do dia.
 - **Nada que o Bahia Notícias já deu:** o robô compara cada notícia com as matérias do BN
   das últimas 48 horas e esconde as do mesmo assunto (aparece só a contagem 🔁 no fim).
 - Esporte é cortado de todas as fontes.
-- A mesma notícia publicada em dois sites só chega uma vez.
+- O mesmo assunto em duas fontes (ex.: release do Governo e matéria do A Tarde) só chega uma vez.
 
 ## Como o diário é filtrado (valor-notícia)
 
@@ -65,7 +66,12 @@ Em **Settings → Secrets and variables → Actions**: `TELEGRAM_TOKEN` e `TELEG
 
 ## Próximas fontes
 
-- [ ] Diário Oficial do Estado (bloqueia acesso de fora do Brasil)
+Estes sites só respondem para acessos de dentro do Brasil (o GitHub roda nos EUA).
+Precisam de um computador ou servidor no Brasil:
+
+- [ ] MP-BA
+- [ ] Prefeitura de Salvador (comunicacao.salvador.ba.gov.br)
+- [ ] Diário Oficial do Estado
 - [ ] TCM-BA e TCE-BA
 - [ ] Bnews
 - [ ] Diário Oficial da União filtrado por Bahia

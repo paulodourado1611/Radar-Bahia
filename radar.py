@@ -64,6 +64,18 @@ SECOES_SE_POLITICA = {"bahia", "municipios", "minha-bahia"}  # só se o assunto 
 
 POLITICA_LIVRE = "https://www.politicalivre.com.br"
 
+# Órgãos oficiais (releases). MP-BA, Prefeitura de Salvador e Diário do Estado
+# ficaram de fora: esses sites só respondem para acessos de dentro do Brasil.
+PF_RSS = ("https://www.gov.br/pf/pt-br/search_rss?sort_on=effective&sort_order=reverse"
+          "&portal_type=collective.nitf.content")
+PRF_BAHIA_API = ("https://www.gov.br/prf/++api++/pt-br/noticias/estaduais/bahia/@search"
+                 "?portal_type=News%20Item&sort_on=effective&sort_order=descending&b_size=20"
+                 "&metadata_fields=effective&metadata_fields=description")
+MPF_BAHIA_API = ("https://www.mpf.mp.br/++api++/@search?path.query=/o-mpf/unidades/pr-ba"
+                 "&portal_type=News&sort_on=effective&sort_order=reverse&b_size=20"
+                 "&metadata_fields=effective&metadata_fields=description")
+GOVERNO_BAHIA = "https://www.ba.gov.br/comunicacao/noticias"
+
 # Rondas: cada uma traz o que foi publicado desde a ronda anterior.
 # Se a anterior foi há mais de HORAS_ABERTURA (ex.: a das 14h, depois da noite),
 # a ronda vira "Abertura do dia", com as prioridades no topo.
@@ -191,7 +203,7 @@ def ler_feed(url):
     """Lê um feed RSS e devolve a lista de notícias."""
     xml = baixar(url)
     noticias = []
-    for bloco in re.findall(r"<item>(.*?)</item>", xml, re.S):
+    for bloco in re.findall(r"<item\b[^>]*>(.*?)</item>", xml, re.S):
         def campo(nome):
             achou = re.search(rf"<{nome}[^>]*>(.*?)</{nome}>", bloco, re.S)
             if not achou:
@@ -207,14 +219,20 @@ def ler_feed(url):
         resumo = campo("atom:subtitle") or campo("description")
         if titulo and link:
             noticias.append({"titulo": titulo, "link": link, "resumo": resumo,
-                             "quando": ler_data(campo("pubDate"))})
+                             "autor": campo("dc:creator"),
+                             "quando": ler_data(campo("pubDate") or campo("dc:date"))})
     return noticias
 
 
 def ler_data(texto):
     """Converte a data do feed. Devolve None se não houver data ou se ela for absurda."""
+    texto = (texto or "").strip()
+    gov = re.match(r"(\d{4})/(\d{2})/(\d{2}) (\d{2}):(\d{2})", texto)  # gov.br: 2026/11/30 17:37:00 GMT-3
     try:
-        quando = parsedate_to_datetime(texto.strip())
+        if gov:
+            quando = datetime(*map(int, gov.groups()), tzinfo=FUSO_BAHIA)
+        else:
+            quando = parsedate_to_datetime(texto)
     except (TypeError, ValueError, IndexError):
         return None
     if quando.tzinfo is None:
@@ -235,7 +253,12 @@ def data_na_pagina(link):
     achou = re.search(r'"datePublished"\s*:\s*"([^"]+)"', pagina) or re.search(
         r'article:published_time"\s+content="([^"]+)"', pagina)
     if not achou:
-        return None
+        # Formato brasileiro, ex.: "30/11/2026 às 18:38" (site do Governo da Bahia).
+        br = re.search(r"(\d{2})/(\d{2})/(\d{4})\s*(?:às|-)?\s*(\d{1,2})[:h](\d{2})", pagina)
+        if not br:
+            return None
+        dia, mes, ano, hora, minuto = map(int, br.groups())
+        return datetime(ano, mes, dia, hora, minuto, tzinfo=FUSO_BAHIA)
     try:
         quando = datetime.fromisoformat(achou.group(1).replace("Z", "+00:00"))
     except ValueError:
@@ -279,6 +302,62 @@ def ler_politica_livre():
                 "quando": datetime.fromisoformat(quando[:19]).replace(tzinfo=FUSO_BAHIA),
             })
     return noticias
+
+
+def ler_api_plone(url):
+    """PRF e MPF usam o sistema Plone, que tem uma busca que devolve JSON."""
+    pedido = urllib.request.Request(url, headers={"User-Agent": NAVEGADOR, "Accept": "application/json"})
+    with urllib.request.urlopen(pedido, timeout=40) as resposta:
+        dados = json.loads(resposta.read().decode("utf-8"))
+    noticias = []
+    for item in dados.get("items", []):
+        try:
+            quando = datetime.fromisoformat(item["effective"].replace("Z", "+00:00"))
+        except (KeyError, ValueError, AttributeError):
+            quando = None
+        noticias.append({
+            "titulo": limpar_html(item.get("title", "")),
+            "link": item["@id"],
+            "resumo": limpar_html(item.get("description") or ""),
+            "quando": quando,
+        })
+    return noticias
+
+
+def ler_governo_bahia():
+    """O site do Governo não tem feed: lê a lista de notícias (a data vem da matéria)."""
+    pagina = baixar(GOVERNO_BAHIA)
+    noticias, links = [], set()
+    padrao = r'<a href="(?:https?://www\.ba\.gov\.br)?(/comunicacao/noticias/\d{4}-\d{2}/\d+/[^"]+)"[^>]*>\s*<h3>(.*?)</h3>'
+    for caminho, titulo in re.findall(padrao, pagina, re.S):
+        link = "https://www.ba.gov.br" + caminho
+        if link not in links:
+            links.add(link)
+            noticias.append({"titulo": limpar_html(titulo), "link": link, "resumo": "", "quando": None})
+    return noticias
+
+
+def ronda_orgaos(termos_bahia):
+    """Releases de PF (só Bahia), PRF-BA, MPF-BA e Governo da Bahia."""
+    fontes = []
+    try:
+        pf = ler_feed(PF_RSS)
+        # A PF publica o Brasil todo: fica com o que é da unidade da Bahia ou cita a Bahia.
+        pf = [n for n in pf if "/BA" in n.get("autor", "").upper()
+              or achar_termos(n["titulo"] + " " + n["resumo"], termos_bahia + ["/BA", "(BA)"])]
+        fontes.append(("PF", pf))
+    except Exception as erro:
+        print(f"ERRO ao ler PF: {erro}")
+    for nome, leitor in [("PRF", lambda: ler_api_plone(PRF_BAHIA_API)),
+                         ("MPF", lambda: ler_api_plone(MPF_BAHIA_API)),
+                         ("Governo da Bahia", ler_governo_bahia)]:
+        try:
+            fontes.append((nome, leitor()))
+        except Exception as erro:
+            print(f"ERRO ao ler {nome}: {erro}")
+    for nome, lista in fontes:
+        print(f"{nome}: {len(lista)} releases")
+    return fontes
 
 
 def eh_esporte(noticia, termos_esporte):
@@ -370,6 +449,8 @@ def nota_da_noticia(noticia, nomes, termos_politica):
         nota += 1
     if noticia["grupo"] == "baianos":
         nota += 1
+    if noticia["grupo"] == "oficiais":
+        nota += 2
     return nota
 
 
@@ -383,7 +464,7 @@ def ronda_noticias(vistos, desde):
         return bool(achar_termos(noticia["titulo"] + " " + noticia["resumo"], termos_politica))
 
     ja_nesta_rodada = set()
-    resultado = {"baianos": [], "nacionais": [], "ja_no_bn": 0, "antigas": 0}
+    resultado = {"oficiais": [], "baianos": [], "nacionais": [], "ja_no_bn": 0, "antigas": 0}
     bn = materias_do_bn()
     agora = datetime.now(FUSO_BAHIA)
     limite = desde
@@ -419,6 +500,12 @@ def ronda_noticias(vistos, desde):
 
         if any(mesmo_assunto(noticia, m) for m in bn):
             resultado["ja_no_bn"] += 1
+            ja_nesta_rodada.update(chaves)
+            return
+        # O mesmo assunto em duas fontes (ex.: release do Governo e matéria do A Tarde):
+        # fica só a primeira que apareceu.
+        aceitas = resultado["oficiais"] + resultado["baianos"] + resultado["nacionais"]
+        if any(mesmo_assunto(noticia, a) for a in aceitas):
             ja_nesta_rodada.update(chaves)
             return
         ja_nesta_rodada.update(chaves)
@@ -457,7 +544,12 @@ def ronda_noticias(vistos, desde):
                 if secao in SECOES_SEMPRE or (secao in SECOES_SE_POLITICA and eh_politica(n)):
                     aceitar(n, fonte, "baianos")
 
-    # 3) Globo e Folha: só o que cita a Bahia.
+    # 3) Órgãos oficiais: todos os releases (menos esporte e consumo).
+    for fonte, lista in ronda_orgaos(termos_bahia):
+        for n in lista:
+            aceitar(n, fonte, "oficiais")
+
+    # 4) Globo e Folha: só o que cita a Bahia.
     for fonte, feeds in FEEDS_NACIONAIS.items():
         for url in feeds:
             try:
@@ -473,7 +565,7 @@ def ronda_noticias(vistos, desde):
 
     # Ordena pela prioridade (exclusivas, nomes de peso, política...).
     nomes = ler_lista("nomes_relevantes.txt")
-    for grupo in ("baianos", "nacionais"):
+    for grupo in ("oficiais", "baianos", "nacionais"):
         for n in resultado[grupo]:
             n["grupo"] = grupo
             n["nota"] = nota_da_noticia(n, nomes, termos_politica)
@@ -704,18 +796,21 @@ def montar_mensagens(noticias, diario, abertura, desde):
             blocos.append(f"\n\n{titulo_secao} ({len(itens)})")
             blocos.extend(linha(n) for n in itens)
 
-    baianos, nacionais = noticias["baianos"], noticias["nacionais"]
+    oficiais, baianos, nacionais = noticias["oficiais"], noticias["baianos"], noticias["nacionais"]
     if abertura:
         # As de maior nota, de qualquer fonte, vão para o topo (antes do diário).
-        todas = sorted(baianos + nacionais, key=lambda n: n["nota"], reverse=True)
+        todas = sorted(oficiais + baianos + nacionais, key=lambda n: n["nota"], reverse=True)
         prioridades = [n for n in todas[:PRIORIDADES] if n["nota"] >= 3]
         if prioridades:
             blocos[1:1] = ["\n\n🎯 <b>Prioridades para a sua ronda</b>"] + [linha(n) for n in prioridades]
+            oficiais = [n for n in oficiais if n not in prioridades]
             baianos = [n for n in baianos if n not in prioridades]
             nacionais = [n for n in nacionais if n not in prioridades]
+        lista_noticias("🚨 <b>Outros releases oficiais</b>", oficiais)
         lista_noticias("🗞️ <b>Outras dos sites baianos</b>", baianos)
         lista_noticias("📰 <b>Outras dos jornais nacionais</b>", nacionais)
     else:
+        lista_noticias("🚨 <b>Releases oficiais</b>", oficiais)
         lista_noticias("🗞️ <b>Sites baianos</b>", baianos)
         lista_noticias("📰 <b>Jornais nacionais</b>", nacionais)
 
@@ -811,7 +906,7 @@ def main():
         print("Nada novo nesta ronda.")
 
     # Só marca como visto depois de enviar com sucesso.
-    for grupo in ("baianos", "nacionais"):
+    for grupo in ("oficiais", "baianos", "nacionais"):
         for n in noticias[grupo]:
             for chave in n["chaves"]:
                 vistos[chave] = agora

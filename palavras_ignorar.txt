@@ -54,3 +54,15 @@ Olimpíada
 Olimpíadas
 Jogos Olímpicos
 maratona
+Paralimpíadas
+Paralimpíadas Escolares
+Jogos Escolares
+Jogos Escolares da Bahia
+skate
+surfe
+surf
+judô
+atletismo
+natação
+ciclismo
+campeonato
