@@ -64,12 +64,17 @@ SECOES_SE_POLITICA = {"bahia", "municipios", "minha-bahia"}  # só se o assunto 
 
 POLITICA_LIVRE = "https://www.politicalivre.com.br"
 
-# Só entram notícias publicadas nas últimas X horas (o diário segue com a edição do dia).
-JANELA_HORAS = 4
+# Rondas: cada uma traz o que foi publicado desde a ronda anterior.
+# Se a anterior foi há mais de HORAS_ABERTURA (ex.: a das 14h, depois da noite),
+# a ronda vira "Abertura do dia", com as prioridades no topo.
+HORAS_ABERTURA = 6
+JANELA_MAXIMA_HORAS = 24   # nunca olha mais para trás que isso
+MARGEM_MINUTOS = 30        # folga para matérias que entram atrasadas no feed
+PRIORIDADES = 8            # quantas notícias destacar na abertura
 
-# Bahia Notícias: o que já saiu lá não é enviado de novo.
+# Bahia Notícias: o que já saiu lá não é enviado. O sitemap traz as últimas 48 horas.
 BAHIA_NOTICIAS_RSS = "https://www.bahianoticias.com.br/rss.xml"
-HORAS_MEMORIA_BN = 24
+BAHIA_NOTICIAS_SITEMAP = "https://www.bahianoticias.com.br/api/v1/news-sitemap.php"
 
 # Endereços que denunciam matéria de esporte, em qualquer site.
 URL_ESPORTE = re.compile(r"/(esportes?|futebol|ecbahia|ecvitoria|ba-vi|copa)(/|-)|//ge\.globo", re.I)
@@ -333,25 +338,42 @@ def mesmo_assunto(noticia, materia_bn):
             or (d_comuns >= 8 and d_fracao >= 0.5))
 
 
-def materias_do_bn(vistos):
-    """Matérias recentes do BN: as do feed agora + as guardadas nas últimas rondas."""
-    agora = datetime.now(FUSO_BAHIA)
+def materias_do_bn():
+    """Matérias do BN das últimas 48 horas (sitemap) + linha fina das mais recentes (RSS)."""
+    materias = {}
+    try:
+        xml = baixar(BAHIA_NOTICIAS_SITEMAP)
+        for titulo in re.findall(r"<news:title>(.*?)</news:title>", xml, re.S):
+            titulo = limpar_html(titulo.replace("<![CDATA[", "").replace("]]>", ""))
+            materias[titulo] = {"titulo": titulo, "resumo": ""}
+    except Exception as erro:
+        print(f"ERRO ao ler o sitemap do Bahia Notícias: {erro}")
     try:
         for m in ler_feed(BAHIA_NOTICIAS_RSS):
-            vistos["bn:" + m["titulo"] + "||" + m["resumo"][:200]] = agora.isoformat()
+            materias[m["titulo"]] = m
     except Exception as erro:
-        print(f"ERRO ao ler o Bahia Notícias: {erro}")
-    limite = (agora - timedelta(hours=HORAS_MEMORIA_BN)).isoformat()
-    materias = []
-    for chave, quando in vistos.items():
-        if chave.startswith("bn:") and quando >= limite:
-            titulo, _, resumo = chave[3:].partition("||")
-            materias.append({"titulo": titulo, "resumo": resumo})
+        print(f"ERRO ao ler o RSS do Bahia Notícias: {erro}")
     print(f"Bahia Notícias: {len(materias)} matérias para comparar")
-    return materias
+    return list(materias.values())
 
 
-def ronda_noticias(vistos):
+def nota_da_noticia(noticia, nomes, termos_politica):
+    """Prioridade para a ronda: exclusiva, nomes de peso, política, Salvador."""
+    texto = noticia["titulo"] + " " + noticia["resumo"]
+    nota = 0
+    if noticia.get("exclusiva"):
+        nota += 3
+    nota += 3 * min(len(achar_termos(texto, nomes)), 2)
+    if achar_termos(texto, termos_politica):
+        nota += 1
+    if achar_termos(texto, ["Salvador", "Câmara de Salvador", "Bruno Reis"]):
+        nota += 1
+    if noticia["grupo"] == "baianos":
+        nota += 1
+    return nota
+
+
+def ronda_noticias(vistos, desde):
     """Devolve {"baianos": [...], "nacionais": [...]} só com notícias novas."""
     termos_bahia = ler_lista("palavras_bahia.txt")
     termos_ignorar = ler_lista("palavras_ignorar.txt") + ler_lista("palavras_consumo.txt")
@@ -362,9 +384,9 @@ def ronda_noticias(vistos):
 
     ja_nesta_rodada = set()
     resultado = {"baianos": [], "nacionais": [], "ja_no_bn": 0, "antigas": 0}
-    bn = materias_do_bn(vistos)
+    bn = materias_do_bn()
     agora = datetime.now(FUSO_BAHIA)
-    limite = agora - timedelta(hours=JANELA_HORAS)
+    limite = desde
     # Datas já descobertas em rondas anteriores: chave "data:<link>|<data ou ?>".
     datas_guardadas = {}
     for chave in vistos:
@@ -449,8 +471,13 @@ def ronda_noticias(vistos):
                 if motivos:
                     aceitar(n, fonte, "nacionais", motivos)
 
-    # Exclusivas do Política Livre primeiro.
-    resultado["baianos"].sort(key=lambda n: not n.get("exclusiva"))
+    # Ordena pela prioridade (exclusivas, nomes de peso, política...).
+    nomes = ler_lista("nomes_relevantes.txt")
+    for grupo in ("baianos", "nacionais"):
+        for n in resultado[grupo]:
+            n["grupo"] = grupo
+            n["nota"] = nota_da_noticia(n, nomes, termos_politica)
+        resultado[grupo].sort(key=lambda n: n["nota"], reverse=True)
     return resultado
 
 
@@ -633,9 +660,14 @@ def ronda_diario_salvador(vistos, data=None):
 # Montar e enviar a mensagem
 # ---------------------------------------------------------------------------
 
-def montar_mensagens(noticias, diario):
-    agora = datetime.now(FUSO_BAHIA).strftime("%d/%m %H:%M")
-    blocos = [f"📡 <b>Radar Bahia</b> · {agora}"]
+def montar_mensagens(noticias, diario, abertura, desde):
+    agora = datetime.now(FUSO_BAHIA)
+    if abertura:
+        quando = "de ontem" if desde.date() < agora.date() else "de hoje"
+        blocos = [f"☀️ <b>Radar Bahia · Abertura do dia</b> · {agora:%d/%m %H:%M}"
+                  f"\n<i>Tudo desde {desde:%H:%M} {quando}, sem o que o BN já deu.</i>"]
+    else:
+        blocos = [f"📡 <b>Radar Bahia</b> · {agora:%d/%m %H:%M}"]
 
     if diario and diario["todos"]:
         blocos.append(
@@ -662,19 +694,30 @@ def montar_mensagens(noticias, diario):
         if resto:
             blocos.append("\n\n" + " · ".join(resto) + ".")
 
-    def lista_noticias(titulo_secao, itens):
-        if not itens:
-            return
-        blocos.append(f"\n\n{titulo_secao} ({len(itens)})")
-        for n in itens:
-            selo = "⭐ " if n.get("exclusiva") else ""
-            blocos.append(
-                f"\n• {selo}<b>{esc(n['fonte'])}</b>: "
-                f"<a href=\"{esc(n['link'])}\">{esc(n['titulo'])}</a>"
-            )
+    def linha(n):
+        selo = "⭐ " if n.get("exclusiva") else ""
+        return (f"\n• {selo}<b>{esc(n['fonte'])}</b>: "
+                f"<a href=\"{esc(n['link'])}\">{esc(n['titulo'])}</a>")
 
-    lista_noticias("🗞️ <b>Sites baianos</b>", noticias["baianos"])
-    lista_noticias("📰 <b>Jornais nacionais</b>", noticias["nacionais"])
+    def lista_noticias(titulo_secao, itens):
+        if itens:
+            blocos.append(f"\n\n{titulo_secao} ({len(itens)})")
+            blocos.extend(linha(n) for n in itens)
+
+    baianos, nacionais = noticias["baianos"], noticias["nacionais"]
+    if abertura:
+        # As de maior nota, de qualquer fonte, vão para o topo (antes do diário).
+        todas = sorted(baianos + nacionais, key=lambda n: n["nota"], reverse=True)
+        prioridades = [n for n in todas[:PRIORIDADES] if n["nota"] >= 3]
+        if prioridades:
+            blocos[1:1] = ["\n\n🎯 <b>Prioridades para a sua ronda</b>"] + [linha(n) for n in prioridades]
+            baianos = [n for n in baianos if n not in prioridades]
+            nacionais = [n for n in nacionais if n not in prioridades]
+        lista_noticias("🗞️ <b>Outras dos sites baianos</b>", baianos)
+        lista_noticias("📰 <b>Outras dos jornais nacionais</b>", nacionais)
+    else:
+        lista_noticias("🗞️ <b>Sites baianos</b>", baianos)
+        lista_noticias("📰 <b>Jornais nacionais</b>", nacionais)
 
     if len(blocos) == 1:
         return []
@@ -739,9 +782,21 @@ def enviar_telegram(mensagens):
 
 def main():
     vistos = carregar_vistos()
-    agora = datetime.now(FUSO_BAHIA).isoformat()
+    agora_dt = datetime.now(FUSO_BAHIA)
+    agora = agora_dt.isoformat()
 
-    noticias = ronda_noticias(vistos)
+    # Desde quando olhar: a ronda anterior (com uma folga), no máximo 24 horas.
+    ultima = vistos.get("ronda:ultima")
+    ultima = datetime.fromisoformat(ultima) if ultima else None
+    mais_antigo = agora_dt - timedelta(hours=JANELA_MAXIMA_HORAS)
+    if ultima is None or ultima < mais_antigo:
+        desde = mais_antigo
+    else:
+        desde = ultima - timedelta(minutes=MARGEM_MINUTOS)
+    abertura = ultima is None or agora_dt - ultima >= timedelta(hours=HORAS_ABERTURA)
+    print(f"Ronda {'de ABERTURA' if abertura else 'normal'}: notícias desde {desde:%d/%m %H:%M}")
+
+    noticias = ronda_noticias(vistos, desde)
 
     diario = None
     try:
@@ -749,7 +804,7 @@ def main():
     except Exception as erro:
         print(f"ERRO no diário de Salvador: {erro}")
 
-    mensagens = montar_mensagens(noticias, diario)
+    mensagens = montar_mensagens(noticias, diario, abertura, desde)
     if mensagens:
         enviar_telegram(mensagens)
     else:
@@ -764,6 +819,7 @@ def main():
         for a in diario["todos"]:
             vistos[a["chave"]] = agora
         vistos[f"salvador-edicao:{diario['data']}"] = agora
+    vistos["ronda:ultima"] = agora
     salvar_vistos(vistos)
 
 

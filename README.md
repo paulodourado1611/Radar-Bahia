@@ -1,7 +1,15 @@
 # 📡 Radar Bahia
 
-Robô que faz a ronda de pautas e manda um resumo no Telegram, 5 vezes por dia
-(7h, 10h, 13h, 16h e 19h, horário da Bahia).
+Robô que faz a ronda de pautas e manda um resumo no Telegram, **de hora em hora,
+das 14h às 20h** (horário da Bahia).
+
+- **14h, Abertura do dia:** tudo o que saiu desde a ronda das 20h da véspera,
+  com as **🎯 prioridades** no topo, mais o Diário Oficial do dia.
+- **15h às 20h:** só o que saiu desde a ronda anterior.
+- Nunca repete o que já foi enviado nem o que o **Bahia Notícias** já deu.
+
+As prioridades levam em conta: exclusivas do Política Livre (⭐), nomes de
+`nomes_relevantes.txt`, assunto político e Salvador.
 
 ## O que ele vigia
 
@@ -13,10 +21,9 @@ Robô que faz a ronda de pautas e manda um resumo no Telegram, 5 vezes por dia
 | **O Globo** e **Folha** | Só o que cita a Bahia, cidades ou políticos baianos |
 
 Regras para as notícias:
-- **Só notícia fresca:** publicada nas últimas 4 horas (`JANELA_HORAS` no começo do `radar.py`).
-  O diário continua com a edição do dia.
+- **Só notícia nova:** publicada desde a ronda anterior. O diário continua com a edição do dia.
 - **Nada que o Bahia Notícias já deu:** o robô compara cada notícia com as matérias do BN
-  das últimas 24 horas e esconde as do mesmo assunto (aparece só a contagem 🔁 no fim).
+  das últimas 48 horas e esconde as do mesmo assunto (aparece só a contagem 🔁 no fim).
 - Esporte é cortado de todas as fontes.
 - A mesma notícia publicada em dois sites só chega uma vez.
 
@@ -47,6 +54,8 @@ maiúsculas e acentos não importam. Depois clique em **Commit changes**.
 - `nomes_relevantes.txt`, `sinais_de_alerta.txt`, `temas_quentes.txt`: filtros do diário
 
 ## Rodar agora, fora do horário
+
+(Se rodar fora do horário, a ronda seguinte considera esta como a anterior.)
 
 Aba **Actions** → **Radar Bahia** → botão **Run workflow**.
 
