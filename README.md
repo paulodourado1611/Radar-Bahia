@@ -9,7 +9,7 @@ Robô que faz a ronda de pautas e manda um resumo no Telegram, 5 vezes por dia
 |---|---|
 | **Diário Oficial de Salvador** | Atos com valor-notícia (veja abaixo), os de maior peso primeiro |
 | **Política Livre** | Tudo (⭐ = exclusivas do site). Seções Brasil/Mundo só se citarem a Bahia |
-| **A Tarde** e **Correio** | Seções de política, Bahia, Salvador, municípios e economia |
+| **A Tarde** e **Correio** | Política e Salvador sempre; Bahia e municípios só se o assunto for político. Economia fica de fora |
 | **O Globo** e **Folha** | Só o que cita a Bahia, cidades ou políticos baianos |
 
 Regras para as notícias:
@@ -42,6 +42,8 @@ maiúsculas e acentos não importam. Depois clique em **Commit changes**.
 
 - `palavras_bahia.txt`: o que faz uma notícia nacional entrar
 - `palavras_ignorar.txt`: o que faz uma notícia ser descartada (esporte)
+- `palavras_consumo.txt`: também descarta (Black Friday, BPC, loterias...)
+- `palavras_politica.txt`: o que faz uma notícia de "Bahia"/"Municípios" contar como política
 - `nomes_relevantes.txt`, `sinais_de_alerta.txt`, `temas_quentes.txt`: filtros do diário
 
 ## Rodar agora, fora do horário

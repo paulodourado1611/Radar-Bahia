@@ -1,0 +1,29 @@
+# 🛒 CONSUMO E SERVIÇO: notícias com estas palavras são IGNORADAS.
+# (Black Friday, benefícios, loterias e afins.)
+
+Black Friday
+Cyber Monday
+ofertas
+promoção
+promoções
+cupom
+desconto
+descontos
+liquidação
+compras de Natal
+13º salário
+décimo terceiro
+BPC
+Pé-de-Meia
+Bolsa Família
+calendário de pagamento
+saque
+Mega-Sena
+Quina Friday
+Lotofácil
+Lotomania
+loteria
+loterias
+prêmio acumulado
+horóscopo
+# Não coloque "receita" (derruba "Receita Federal") nem "aposta" (derruba "governo aposta em").

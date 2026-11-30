@@ -1,0 +1,77 @@
+# 🗳️ PALAVRAS DE POLÍTICA
+# Notícias das seções "Bahia" e "Municípios" (A Tarde, Correio) e "Economia"
+# (Política Livre) só entram se tiverem alguma destas palavras.
+# Política e Salvador entram sempre, sem precisar desta lista.
+#
+# Cuidado com palavras que sem acento viram outra coisa:
+# "secretária" = "Secretaria" (órgão), por isso não está aqui.
+
+prefeito
+prefeita
+vice-prefeito
+vice-prefeita
+vereador
+vereadora
+vereadores
+Câmara Municipal
+Câmara de Vereadores
+governador
+governadora
+governo do estado
+governo da Bahia
+Assembleia Legislativa
+AL-BA
+Alba
+deputado
+deputada
+deputados
+senador
+senadora
+eleição
+eleições
+eleito
+eleita
+candidato
+candidata
+candidatura
+partido
+oposição
+base aliada
+aliado
+aliados
+mandato
+cassação
+cassado
+impeachment
+TSE
+TRE
+TRE-BA
+TCM
+TCE
+Ministério Público
+MP-BA
+licitação
+improbidade
+Polícia Federal
+desvio
+propina
+nepotismo
+PT
+PL
+PSD
+PP
+MDB
+União Brasil
+Republicanos
+PSB
+PDT
+PSDB
+PCdoB
+PSOL
+Avante
+Podemos
+Solidariedade
+Jerônimo
+ACM Neto
+Bruno Reis
+Lula

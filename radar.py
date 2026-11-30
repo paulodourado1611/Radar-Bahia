@@ -50,7 +50,7 @@ FEEDS_NACIONAIS = {
     ],
 }
 
-# Sites baianos: entra tudo das seções abaixo (o pedaço do endereço da matéria).
+# Sites baianos: o que entra depende da seção (o pedaço do endereço da matéria).
 FEEDS_BAIANOS = {
     "A Tarde": ["https://atarde.com.br/rss"],
     "Correio": [
@@ -58,7 +58,9 @@ FEEDS_BAIANOS = {
         "https://www.correio24horas.com.br/rss",
     ],
 }
-SECOES_BAIANAS = {"politica", "bahia", "economia", "municipios", "salvador", "minha-bahia"}
+SECOES_SEMPRE = {"politica", "salvador"}                 # entra tudo
+SECOES_SE_POLITICA = {"bahia", "municipios", "minha-bahia"}  # só se o assunto for político
+# Qualquer outra seção (economia, empregos, entretenimento...) fica de fora.
 
 POLITICA_LIVRE = "https://www.politicalivre.com.br"
 
@@ -352,7 +354,12 @@ def materias_do_bn(vistos):
 def ronda_noticias(vistos):
     """Devolve {"baianos": [...], "nacionais": [...]} só com notícias novas."""
     termos_bahia = ler_lista("palavras_bahia.txt")
-    termos_ignorar = ler_lista("palavras_ignorar.txt")
+    termos_ignorar = ler_lista("palavras_ignorar.txt") + ler_lista("palavras_consumo.txt")
+    termos_politica = ler_lista("palavras_politica.txt")
+
+    def eh_politica(noticia):
+        return bool(achar_termos(noticia["titulo"] + " " + noticia["resumo"], termos_politica))
+
     ja_nesta_rodada = set()
     resultado = {"baianos": [], "nacionais": [], "ja_no_bn": 0, "antigas": 0}
     bn = materias_do_bn(vistos)
@@ -403,14 +410,18 @@ def ronda_noticias(vistos):
         for n in lista:
             if normalizar(n["titulo"]).startswith("assista"):
                 continue
-            if normalizar(n["categoria"]) in {"brasil", "mundo"}:
+            categoria = normalizar(n["categoria"])
+            if categoria in {"brasil", "mundo"}:
                 if not achar_termos(n["titulo"] + " " + n["resumo"], termos_bahia):
+                    continue
+            elif categoria == "economia":
+                if not eh_politica(n):
                     continue
             aceitar(n, "Política Livre", "baianos")
     except Exception as erro:
         print(f"ERRO ao ler Política Livre: {erro}")
 
-    # 2) A Tarde e Correio: só as seções escolhidas em SECOES_BAIANAS.
+    # 2) A Tarde e Correio: política e Salvador sempre; Bahia e municípios só se for política.
     for fonte, feeds in FEEDS_BAIANOS.items():
         for url in feeds:
             try:
@@ -420,7 +431,8 @@ def ronda_noticias(vistos):
                 continue
             print(f"{fonte}: {len(lista)} notícias em {url}")
             for n in lista:
-                if secao_do_link(n["link"]) in SECOES_BAIANAS:
+                secao = secao_do_link(n["link"])
+                if secao in SECOES_SEMPRE or (secao in SECOES_SE_POLITICA and eh_politica(n)):
                     aceitar(n, fonte, "baianos")
 
     # 3) Globo e Folha: só o que cita a Bahia.
