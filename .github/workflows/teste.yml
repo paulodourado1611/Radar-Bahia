@@ -1,0 +1,13 @@
+name: teste-sites
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for u in https://atarde.com.br/rss https://www.correio24horas.com.br/rss/politica; do
+            echo "=== $u"
+            curl -sS -m 30 -A "Mozilla/5.0 (RadarBahia; uso jornalistico)" -o r.txt -w "code=%{http_code} type=%{content_type}\n" "$u"
+            head -c 400 r.txt; echo
+            curl -sS -m 30 -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36" -o r2.txt -w "browserUA code=%{http_code}\n" "$u"; grep -c "<item" r2.txt
+          done
