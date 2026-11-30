@@ -27,8 +27,8 @@ Pojuca
 São Sebastião do Passé
 
 # --- Bairros e lugares de Salvador que aparecem nos títulos ---
-# (Ficaram de fora nomes ambíguos: "Liberdade", "Barra", "Bonfim", "Comércio",
-#  "Uruguai"... porque também são palavras comuns, países ou cidades do interior.)
+# (Bairros com nome de palavra comum, como "Liberdade", "Barra", "Comércio",
+#  ficam em bairros_ambiguos.txt, que tem uma regra especial.)
 Subúrbio
 Subúrbio Ferroviário
 Pelourinho
@@ -56,3 +56,14 @@ Aeroporto de Salvador
 Hospital Geral do Estado
 HGE
 Hospital Roberto Santos
+Pernambués
+Imbuí
+Stiep
+Boca do Rio
+Piatã
+Stella Maris
+Periperi
+Mussurunga
+Engenho Velho
+Fazenda Grande
+Alto de Coutos

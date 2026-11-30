@@ -1,0 +1,30 @@
+# 🏘️ BAIRROS DE SALVADOR COM NOME DE PALAVRA COMUM
+# Só contam quando aparecem como nome próprio: com maiúscula e depois de
+# "na", "no", "da", "do", "bairro da"... Ex.: "obras na Liberdade" conta,
+# "liberdade de imprensa" não conta.
+#
+# Escreva com a maiúscula certa. Depois de uma barra | você pode pôr uma
+# ou mais expressões que, se aparecerem junto, cancelam
+# (ex.: "Bonfim|Senhor do Bonfim").
+#
+# Bairros SEM ambiguidade (Pernambués, Imbuí...) ficam em palavras_salvador_rms.txt.
+
+Liberdade|Praça da Liberdade
+Barra|Barra do Choça
+Bonfim|Senhor do Bonfim
+Comércio
+Calçada
+Ribeira
+Paralela
+São Caetano|São Caetano do Sul
+Federação|Federação das|Federação de|Federação do|Federação Baiana
+Graça
+Vitória|Vitória da Conquista
+Canela
+Garcia
+Nazaré|Nazaré das Farinhas
+Plataforma
+Valéria
+Castelo Branco
+Sete de Abril
+Tancredo Neves

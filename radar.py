@@ -86,7 +86,8 @@ BUSCA_PRF = "site:gov.br/prf bahia when:2d"
 # Se a anterior foi há mais de HORAS_ABERTURA (ex.: a das 14h, depois da noite),
 # a ronda vira "Abertura do dia", com as prioridades no topo.
 HORAS_ABERTURA = 6
-JANELA_MAXIMA_HORAS = 24   # nunca olha mais para trás que isso
+JANELA_MAXIMA_HORAS = 80   # nunca olha mais para trás (80h cobre sexta 20h -> segunda 14h)
+DIAS_MEMORIA_BN = 5        # guarda os títulos do BN para comparar depois do fim de semana
 MARGEM_MINUTOS = 30        # folga para matérias que entram atrasadas no feed
 PRIORIDADES = 8            # quantas notícias destacar na abertura
 
@@ -372,10 +373,29 @@ def ler_prf():
         return ler_google_noticias(BUSCA_PRF)
 
 
+def cita_bairro_ambiguo(titulo, bairros):
+    """Bairros com nome de palavra comum ("Liberdade", "Barra", "Comércio"...) só contam
+    quando aparecem como nome próprio: com maiúscula no meio do título e depois de
+    "na", "no", "da", "do", "bairro da"... Ex.: "obras na Liberdade" conta;
+    "liberdade de imprensa" não conta."""
+    for bairro in bairros:
+        nome, *excecoes = [parte.strip() for parte in bairro.split("|")]
+        padrao = (r"(?:\b(?:na|no|da|do|nas|nos|pela|pelo|à|ao|bairro d[aoe]s?)\s+)"
+                  + re.escape(nome) + r"\b")
+        for achou in re.finditer(padrao, titulo):  # sem ignorar maiúsculas, de propósito
+            vizinhanca = titulo[max(0, achou.start() - 25):achou.end() + 25]
+            if any(excecao in vizinhanca for excecao in excecoes if excecao):
+                continue
+            return True
+    return False
+
+
 def ler_governo_salvador_rms():
     """O Governo publica muito: fica só com o que cita Salvador ou a Região Metropolitana."""
     termos_rms = ler_lista("palavras_salvador_rms.txt")
-    return [n for n in ler_governo_bahia() if achar_termos(n["titulo"], termos_rms)]
+    ambiguos = ler_lista("bairros_ambiguos.txt")
+    return [n for n in ler_governo_bahia()
+            if achar_termos(n["titulo"], termos_rms) or cita_bairro_ambiguo(n["titulo"], ambiguos)]
 
 
 def ronda_orgaos(termos_bahia):
@@ -451,9 +471,16 @@ def mesmo_assunto(noticia, materia_bn):
             or (d_comuns >= 8 and d_fracao >= 0.5))
 
 
-def materias_do_bn():
-    """Matérias do BN das últimas 48 horas (sitemap) + linha fina das mais recentes (RSS)."""
+def materias_do_bn(vistos):
+    """Matérias do BN: sitemap (48 horas) + RSS (com linha fina) + as guardadas nas
+    rondas anteriores (para a segunda-feira enxergar o que o BN deu na sexta)."""
     materias = {}
+    agora = datetime.now(FUSO_BAHIA)
+    limite = (agora - timedelta(days=DIAS_MEMORIA_BN)).isoformat()
+    for chave, quando in vistos.items():
+        if chave.startswith("bn:") and quando >= limite:
+            titulo, _, resumo = chave[3:].partition("||")
+            materias[titulo] = {"titulo": titulo, "resumo": resumo}
     try:
         xml = baixar(BAHIA_NOTICIAS_SITEMAP)
         for titulo in re.findall(r"<news:title>(.*?)</news:title>", xml, re.S):
@@ -467,6 +494,9 @@ def materias_do_bn():
     except Exception as erro:
         print(f"ERRO ao ler o RSS do Bahia Notícias: {erro}")
     print(f"Bahia Notícias: {len(materias)} matérias para comparar")
+    for m in materias.values():  # guarda para as próximas rondas
+        chave = "bn:" + m["titulo"] + "||" + m["resumo"][:150]
+        vistos.setdefault(chave, agora.isoformat())
     return list(materias.values())
 
 
@@ -499,7 +529,7 @@ def ronda_noticias(vistos, desde):
 
     ja_nesta_rodada = set()
     resultado = {"oficiais": [], "baianos": [], "nacionais": [], "ja_no_bn": 0, "antigas": 0}
-    bn = materias_do_bn()
+    bn = materias_do_bn(vistos)
     agora = datetime.now(FUSO_BAHIA)
     limite = desde
     # Datas já descobertas em rondas anteriores: chave "data:<link>|<data ou ?>".
@@ -789,9 +819,16 @@ def ronda_diario_salvador(vistos, data=None):
 def montar_mensagens(noticias, diario, abertura, desde):
     agora = datetime.now(FUSO_BAHIA)
     if abertura:
-        quando = "de ontem" if desde.date() < agora.date() else "de hoje"
+        dias = (agora.date() - desde.date()).days
+        if dias == 0:
+            quando = f"{desde:%H:%M} de hoje"
+        elif dias == 1:
+            quando = f"{desde:%H:%M} de ontem"
+        else:
+            semana = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
+            quando = f"{semana[desde.weekday()]} ({desde:%d/%m}) às {desde:%H:%M}"
         blocos = [f"☀️ <b>Radar Bahia · Abertura do dia</b> · {agora:%d/%m %H:%M}"
-                  f"\n<i>Tudo desde {desde:%H:%M} {quando}, sem o que o BN já deu.</i>"]
+                  f"\n<i>Tudo desde {quando}, sem o que o BN já deu.</i>"]
     else:
         blocos = [f"📡 <b>Radar Bahia</b> · {agora:%d/%m %H:%M}"]
 
