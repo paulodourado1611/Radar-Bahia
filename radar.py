@@ -31,6 +31,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 PASTA = Path(__file__).parent
@@ -60,6 +61,13 @@ FEEDS_BAIANOS = {
 SECOES_BAIANAS = {"politica", "bahia", "economia", "municipios", "salvador", "minha-bahia"}
 
 POLITICA_LIVRE = "https://www.politicalivre.com.br"
+
+# Só entram notícias publicadas nas últimas X horas (o diário segue com a edição do dia).
+JANELA_HORAS = 4
+
+# Bahia Notícias: o que já saiu lá não é enviado de novo.
+BAHIA_NOTICIAS_RSS = "https://www.bahianoticias.com.br/rss.xml"
+HORAS_MEMORIA_BN = 24
 
 # Endereços que denunciam matéria de esporte, em qualquer site.
 URL_ESPORTE = re.compile(r"/(esportes?|futebol|ecbahia|ecvitoria|ba-vi|copa)(/|-)|//ge\.globo", re.I)
@@ -191,8 +199,41 @@ def ler_feed(url):
         titulo = campo("title")
         resumo = campo("atom:subtitle") or campo("description")
         if titulo and link:
-            noticias.append({"titulo": titulo, "link": link, "resumo": resumo})
+            noticias.append({"titulo": titulo, "link": link, "resumo": resumo,
+                             "quando": ler_data(campo("pubDate"))})
     return noticias
+
+
+def ler_data(texto):
+    """Converte a data do feed. Devolve None se não houver data ou se ela for absurda."""
+    try:
+        quando = parsedate_to_datetime(texto.strip())
+    except (TypeError, ValueError, IndexError):
+        return None
+    if quando.tzinfo is None:
+        quando = quando.replace(tzinfo=FUSO_BAHIA)
+    agora = datetime.now(FUSO_BAHIA)
+    # O Correio, por exemplo, põe 2023 em todas as matérias: data inútil.
+    if not (agora - timedelta(days=30) <= quando <= agora + timedelta(hours=2)):
+        return None
+    return quando
+
+
+def data_na_pagina(link):
+    """Abre a matéria e procura a data de publicação (usado no Correio)."""
+    try:
+        pagina = baixar(link, tentativas=2)
+    except Exception:
+        return None
+    achou = re.search(r'"datePublished"\s*:\s*"([^"]+)"', pagina) or re.search(
+        r'article:published_time"\s+content="([^"]+)"', pagina)
+    if not achou:
+        return None
+    try:
+        quando = datetime.fromisoformat(achou.group(1).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return quando if quando.tzinfo else quando.replace(tzinfo=FUSO_BAHIA)
 
 
 def ler_politica_livre():
@@ -227,6 +268,8 @@ def ler_politica_livre():
                 "resumo": limpar_html(item.get("chamada") or item.get("texto") or "")[:400],
                 "categoria": categoria,
                 "exclusiva": exclusiva,
+                # O Política Livre informa a publicação no horário da Bahia.
+                "quando": datetime.fromisoformat(quando[:19]).replace(tzinfo=FUSO_BAHIA),
             })
     return noticias
 
@@ -244,18 +287,110 @@ def secao_do_link(link):
     return caminho[0] if caminho else ""
 
 
+# --- Comparação com o Bahia Notícias ---------------------------------------
+
+PALAVRAS_VAZIAS = set("""para sobre apos diz dizem com pela pelo pelos pelas como mais contra entre
+deve devem sera serao este esta esse essa isso ainda desde quando onde sem nesta neste nessa nesse
+segunda terca quarta quinta sexta sabado domingo hoje ontem amanha governo bahia baiano baiana
+salvador anos anuncia afirma defende critica pede quer vai podem pode tem teve fazer feito ser ate
+seus suas dele dela eles elas todo toda todos todas veja video""".split())
+
+
+def palavras_chave(texto):
+    """Palavras que identificam o assunto (sem acento, cortadas em 6 letras)."""
+    chaves = set()
+    for palavra in re.findall(r"[a-z0-9]+", normalizar(texto)):
+        if palavra in PALAVRAS_VAZIAS:
+            continue
+        if palavra.isdigit():
+            if len(palavra) >= 2:
+                chaves.add(palavra)
+        elif len(palavra) >= 4:
+            chaves.add(palavra[:6])  # "privatizar" e "privatização" viram "privat"
+    return chaves
+
+
+def parecido(a, b):
+    """Quantas palavras-chave em comum e que fração do menor texto elas representam."""
+    A, B = palavras_chave(a), palavras_chave(b)
+    if not A or not B:
+        return 0, 0.0
+    comuns = len(A & B)
+    return comuns, comuns / min(len(A), len(B))
+
+
+def mesmo_assunto(noticia, materia_bn):
+    """Regra calibrada com exemplos reais: título muito parecido, ou título + linha fina."""
+    t_comuns, t_fracao = parecido(noticia["titulo"], materia_bn["titulo"])
+    d_comuns, d_fracao = parecido(
+        noticia["titulo"] + " " + noticia["resumo"][:200],
+        materia_bn["titulo"] + " " + materia_bn["resumo"][:200],
+    )
+    return ((t_comuns >= 5 and t_fracao >= 0.7)
+            or (t_comuns >= 3 and t_fracao >= 0.5 and d_fracao >= 0.35)
+            or (d_comuns >= 8 and d_fracao >= 0.5))
+
+
+def materias_do_bn(vistos):
+    """Matérias recentes do BN: as do feed agora + as guardadas nas últimas rondas."""
+    agora = datetime.now(FUSO_BAHIA)
+    try:
+        for m in ler_feed(BAHIA_NOTICIAS_RSS):
+            vistos["bn:" + m["titulo"] + "||" + m["resumo"][:200]] = agora.isoformat()
+    except Exception as erro:
+        print(f"ERRO ao ler o Bahia Notícias: {erro}")
+    limite = (agora - timedelta(hours=HORAS_MEMORIA_BN)).isoformat()
+    materias = []
+    for chave, quando in vistos.items():
+        if chave.startswith("bn:") and quando >= limite:
+            titulo, _, resumo = chave[3:].partition("||")
+            materias.append({"titulo": titulo, "resumo": resumo})
+    print(f"Bahia Notícias: {len(materias)} matérias para comparar")
+    return materias
+
+
 def ronda_noticias(vistos):
     """Devolve {"baianos": [...], "nacionais": [...]} só com notícias novas."""
     termos_bahia = ler_lista("palavras_bahia.txt")
     termos_ignorar = ler_lista("palavras_ignorar.txt")
     ja_nesta_rodada = set()
-    resultado = {"baianos": [], "nacionais": []}
+    resultado = {"baianos": [], "nacionais": [], "ja_no_bn": 0, "antigas": 0}
+    bn = materias_do_bn(vistos)
+    agora = datetime.now(FUSO_BAHIA)
+    limite = agora - timedelta(hours=JANELA_HORAS)
+    # Datas já descobertas em rondas anteriores: chave "data:<link>|<data ou ?>".
+    datas_guardadas = {}
+    for chave in vistos:
+        if chave.startswith("data:"):
+            link, _, data = chave[5:].rpartition("|")
+            datas_guardadas[link] = data
 
     def aceitar(noticia, fonte, grupo, motivos=None):
         chaves = ["noticia:" + noticia["link"], chave_titulo(noticia["titulo"])]
         if any(c in vistos or c in ja_nesta_rodada for c in chaves):
             return
         if eh_esporte(noticia, termos_ignorar):
+            return
+
+        # Só notícia fresca. Sem data no feed (Correio), procura na própria matéria
+        # e guarda a resposta para não abrir a mesma página de novo.
+        quando = noticia.get("quando")
+        if quando is None:
+            guardada = datas_guardadas.get(noticia["link"])
+            if guardada and guardada != "?":
+                quando = datetime.fromisoformat(guardada)
+            elif guardada is None:
+                quando = data_na_pagina(noticia["link"])
+                data = quando.isoformat() if quando else "?"
+                vistos[f"data:{noticia['link']}|{data}"] = agora.isoformat()
+                datas_guardadas[noticia["link"]] = data
+        if quando is not None and quando < limite:
+            resultado["antigas"] += 1
+            return
+
+        if any(mesmo_assunto(noticia, m) for m in bn):
+            resultado["ja_no_bn"] += 1
+            ja_nesta_rodada.update(chaves)
             return
         ja_nesta_rodada.update(chaves)
         resultado[grupo].append({**noticia, "fonte": fonte, "motivos": motivos or [], "chaves": chaves})
@@ -531,6 +666,8 @@ def montar_mensagens(noticias, diario):
 
     if len(blocos) == 1:
         return []
+    if noticias["ja_no_bn"]:
+        blocos.append(f"\n\n🔁 {noticias['ja_no_bn']} notícias ocultas porque o BN já deu o assunto.")
 
     # O Telegram aceita até 4096 caracteres por mensagem: divide se precisar.
     mensagens, atual = [], ""
@@ -607,8 +744,8 @@ def main():
         print("Nada novo nesta ronda.")
 
     # Só marca como visto depois de enviar com sucesso.
-    for grupo in noticias.values():
-        for n in grupo:
+    for grupo in ("baianos", "nacionais"):
+        for n in noticias[grupo]:
             for chave in n["chaves"]:
                 vistos[chave] = agora
     if diario:

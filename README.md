@@ -12,7 +12,13 @@ Robô que faz a ronda de pautas e manda um resumo no Telegram, 5 vezes por dia
 | **A Tarde** e **Correio** | Seções de política, Bahia, Salvador, municípios e economia |
 | **O Globo** e **Folha** | Só o que cita a Bahia, cidades ou políticos baianos |
 
-Esporte é cortado de todas as fontes. A mesma notícia publicada em dois sites só chega uma vez.
+Regras para as notícias:
+- **Só notícia fresca:** publicada nas últimas 4 horas (`JANELA_HORAS` no começo do `radar.py`).
+  O diário continua com a edição do dia.
+- **Nada que o Bahia Notícias já deu:** o robô compara cada notícia com as matérias do BN
+  das últimas 24 horas e esconde as do mesmo assunto (aparece só a contagem 🔁 no fim).
+- Esporte é cortado de todas as fontes.
+- A mesma notícia publicada em dois sites só chega uma vez.
 
 ## Como o diário é filtrado (valor-notícia)
 
