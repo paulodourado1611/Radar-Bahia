@@ -981,9 +981,11 @@ def main():
         for n in noticias[grupo]:
             for chave in n["chaves"]:
                 vistos[chave] = agora
-    if diario:
+    if diario and diario["todos"]:
         for a in diario["todos"]:
             vistos[a["chave"]] = agora
+        # Só marca a edição como vista quando ela já tem atos (senão o resumo oficial
+        # da prefeitura não apareceria quando os atos fossem publicados mais tarde).
         vistos[f"salvador-edicao:{diario['data']}"] = agora
     vistos["ronda:ultima"] = agora
     salvar_vistos(vistos)
